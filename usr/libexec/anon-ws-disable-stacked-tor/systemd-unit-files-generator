@@ -202,6 +202,14 @@ anon_ws_generate_units() {
          ## different, bracket-requiring parser. Do not "normalize" this to brackets.
          ##   "service = strrchr(arg_remote_host, ':');"
          ##   -- https://github.com/systemd/systemd/blob/5518841bdcffc56cd78d5a9821dc81b193015196/src/socket-proxy/socket-proxyd.c#L374-L382
+         ## Documented too (systemd 263): socket-proxyd takes a plain HOST:PORT,
+         ## while only the .socket ListenStream= parser takes the bracketed form.
+         ##   "systemd-socket-proxyd [OPTIONS...] HOST:PORT"
+         ##   -- https://www.freedesktop.org/software/systemd/man/latest/systemd-socket-proxyd.html
+         ##      (archived https://web.archive.org/web/20261207093341/https://www.freedesktop.org/software/systemd/man/latest/systemd-socket-proxyd.html)
+         ##   "If the address string is a string in the format "[x]:y", it is interpreted as IPv6 address x and port y."
+         ##   -- systemd.socket(5) ListenStream=, https://www.freedesktop.org/software/systemd/man/latest/systemd.socket.html
+         ##      (archived https://web.archive.org/web/20261212052116/https://www.freedesktop.org/software/systemd/man/latest/systemd.socket.html)
          destination_where="${GATEWAY_IP6}:${destination_port}"
          file_name="port6_${source_port}"
          add_ipv6_condition='true'
