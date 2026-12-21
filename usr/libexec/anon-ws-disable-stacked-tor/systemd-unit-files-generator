@@ -194,6 +194,14 @@ anon_ws_generate_units() {
 
       elif [ "${type_item}" = "port6" ]; then
          listen_where="[::1]:${source_port}"
+         ## IPv6 destination is deliberately UNbracketed. systemd-socket-proxyd
+         ## splits its HOST:PORT argument on the LAST colon and hands the host to
+         ## getaddrinfo (no bracket stripping, no AI_NUMERICHOST), so "addr:port"
+         ## is what resolves and "[addr]:port" fails the numeric parse. The listen
+         ## side above is bracketed only because the .socket ListenStream= uses a
+         ## different, bracket-requiring parser. Do not "normalize" this to brackets.
+         ##   "service = strrchr(arg_remote_host, ':');"
+         ##   -- https://github.com/systemd/systemd/blob/5518841bdcffc56cd78d5a9821dc81b193015196/src/socket-proxy/socket-proxyd.c#L374-L382
          destination_where="${GATEWAY_IP6}:${destination_port}"
          file_name="port6_${source_port}"
          add_ipv6_condition='true'
@@ -205,6 +213,8 @@ anon_ws_generate_units() {
 
       elif [ "${type_item}" = "file6" ]; then
          listen_where="${source_port}"
+         ## Unbracketed IPv6 destination, same reason as the port6 branch above
+         ## (systemd-socket-proxyd last-colon split + getaddrinfo).
          destination_where="${GATEWAY_IP6}:${destination_port}"
          file_name=${source_port//\//\_}
          add_ipv6_condition='true'
