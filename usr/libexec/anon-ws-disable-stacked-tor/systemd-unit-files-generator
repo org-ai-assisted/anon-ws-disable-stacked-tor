@@ -99,6 +99,10 @@ anon_ws_set_default_file_port_tuples() {
 ## Process configuration folders. Allows overwriting GATEWAY_IP and GATEWAY_IP6.
 ## Folders searched are overridable via ${anon_ws_config_dirs[@]} so a test can
 ## point this at a fixture.
+## Drop-ins MUST use plain assignment (GATEWAY_IP="..."), as the examples in
+## /etc/anon-ws-disable-stacked-tor.d show: a plain assignment sets the global
+## from here, but `declare`/`typeset` (without -g) would bind function-locally
+## and be lost on return.
 anon_ws_source_config_folders() {
    local dir i bash_n_exit_code bash_n_output
    shopt -s nullglob
@@ -127,22 +131,28 @@ ${bash_n_output}" >&2
 ## run_mode "system" at system runtime, "build" at package build time.
 anon_ws_resolve_gateway_ips() {
    local run_mode="$1"
+   local settings_echo_output
 
    default_if_empty GATEWAY_IP ""
    default_if_empty GATEWAY_IP6 ""
 
    ## settings_echo runs in a child process, so it only sees a drop-in override
-   ## of GATEWAY_IP / GATEWAY_IP6 if it is exported. Without this, a drop-in that
-   ## sets only one of the two (the common case) triggers the recompute below for
-   ## the empty one, and the child silently clobbers the set one back to its
-   ## default.
-   export GATEWAY_IP GATEWAY_IP6
+   ## of GATEWAY_IP / GATEWAY_IP6 if they are exported. Without this, a drop-in
+   ## that sets only one of the two (the common case) triggers the recompute
+   ## below for the empty one, and the child silently clobbers the set one back
+   ## to its default. HELPER_SCRIPTS_PATH is exported too so the child resolves
+   ## its own helpers from the same tree as this script (unset in production ->
+   ## /usr/libexec; a test points it in-tree).
+   export GATEWAY_IP GATEWAY_IP6 HELPER_SCRIPTS_PATH
 
    if [ "${run_mode}" = "system" ]; then
       if [ "${GATEWAY_IP}" = "" ] || [ "${GATEWAY_IP6}" = "" ]; then
          ## Provides variable $GATEWAY_IP and $GATEWAY_IP6. settings_echo honors
-         ## an already-set (exported) value and only fills an empty one.
-         eval "$("${HELPER_SCRIPTS_PATH:-}"/usr/libexec/helper-scripts/settings_echo)"
+         ## an already-set (exported) value and only fills an empty one. Capture
+         ## before eval so a settings_echo failure trips errexit (fail closed)
+         ## rather than eval'ing an empty string and emitting addressless units.
+         settings_echo_output="$("${HELPER_SCRIPTS_PATH:-}"/usr/libexec/helper-scripts/settings_echo)"
+         eval "${settings_echo_output}"
       fi
    else
       if [ "${GATEWAY_IP}" = "" ]; then
