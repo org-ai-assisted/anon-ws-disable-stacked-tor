@@ -30,9 +30,9 @@ ExecStartPre=/usr/libexec/anon-ws-disable-stacked-tor/state-files
 User=debian-tor
 ExecStart=/usr/libexec/anon-ws-disable-stacked-tor/socat-unix-sockets
 
-MemoryDenyWriteExecute=true
+MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
-LockPersonality=true
+LockPersonality=yes
 SystemCallFilter=~memfd_create
 NoExecPaths=/run /tmp /var/tmp /dev/shm /var/lib/tor
 NoNewPrivileges=yes
