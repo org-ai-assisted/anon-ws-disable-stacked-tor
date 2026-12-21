@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/bash -e
 
 ## Copyright (C) 2012 - 2025 ENCRYPTED SUPPORT LLC <adrelanos@whonix.org>
 ## See the file COPYING for copying conditions.
@@ -28,178 +28,187 @@
 ## Redirect Whonix-Workstation unix domain socket file /run/tor/control to Whonix-Gateway port 9051
 #### meta end
 
-########
-# init #
-########
-
 ## Some variables are assigned via default_if_empty, shellcheck doesn't see
 ## these as set.
 # shellcheck disable=SC2154
-set -o errexit
-set -o nounset
-set -o pipefail
-set -o errtrace
-shopt -s inherit_errexit
-shopt -s shift_verbose
-export LC_ALL=C
 
 ## style-ok: R-170 - /tmp is hardcoded in NoExecPaths= by design.
 
+## provides was_executed
+# shellcheck source=../../../../../kicksecure/helper-scripts/usr/libexec/helper-scripts/check_runtime.bsh
+source "${HELPER_SCRIPTS_PATH:-}"/usr/libexec/helper-scripts/check_runtime.bsh || true
+if ! declare -F was_executed >/dev/null; then
+   printf '%s\n' "$0: ERROR: cannot source check_runtime.bsh!" >&2
+   exit 1
+fi
+
 # shellcheck source=../../../../../kicksecure/helper-scripts/usr/libexec/helper-scripts/strings.bsh
-source /usr/libexec/helper-scripts/strings.bsh
-
-MYDIR="$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" && pwd )"
-
-## Change to either system or package source code root folder.
-cd -- "${MYDIR}"
-cd -- ..
-cd -- ..
-cd -- ..
+source "${HELPER_SCRIPTS_PATH:-}"/usr/libexec/helper-scripts/strings.bsh
 
 #####################
 # built-in defaults #
 #####################
 
-## Redirect Whonix-Workstation port 9050 to Whonix-Gateway port 9050 and so forth.
-file_port_tuples+=" port#9050:9050 " ## system Tor default SocksPort
-file_port_tuples+=" port#9150:9150 " ## Tor Browser Bundle default SocksPort
-file_port_tuples+=" port#9051:9051 " ## Tor default ControlPort
-file_port_tuples+=" port#9151:9051 " ## Tor Browser Bundle default ControlPort
-file_port_tuples+=" port#9102:9102 " ## Thunderbird
+anon_ws_set_default_file_port_tuples() {
+   ## Redirect Whonix-Workstation port 9050 to Whonix-Gateway port 9050 and so forth.
+   file_port_tuples+=" port#9050:9050 " ## system Tor default SocksPort
+   file_port_tuples+=" port#9150:9150 " ## Tor Browser Bundle default SocksPort
+   file_port_tuples+=" port#9051:9051 " ## Tor default ControlPort
+   file_port_tuples+=" port#9151:9051 " ## Tor Browser Bundle default ControlPort
+   file_port_tuples+=" port#9102:9102 " ## Thunderbird
 
-file_port_tuples+=" port6#9050:9050 " ## system Tor default SocksPort
-file_port_tuples+=" port6#9150:9150 " ## Tor Browser Bundle default SocksPort
-file_port_tuples+=" port6#9051:9051 " ## Tor default ControlPort
-file_port_tuples+=" port6#9151:9051 " ## Tor Browser Bundle default ControlPort
-file_port_tuples+=" port6#9102:9102 " ## Thunderbird
+   file_port_tuples+=" port6#9050:9050 " ## system Tor default SocksPort
+   file_port_tuples+=" port6#9150:9150 " ## Tor Browser Bundle default SocksPort
+   file_port_tuples+=" port6#9051:9051 " ## Tor default ControlPort
+   file_port_tuples+=" port6#9151:9051 " ## Tor Browser Bundle default ControlPort
+   file_port_tuples+=" port6#9102:9102 " ## Thunderbird
 
-## Create a unix domain socket files such as
-## /run/anon-ws-disable-stacked-tor/127.0.0.1_9050.sock and forward those
-## to $GATEWAY_IP:9150 etc. See also:
-## https://forums.whonix.org/t/tbbs-use-of-sockssocket-will-break-whonixs-tor-browser-implementation/19207
-file_port_tuples+=" file#/run/anon-ws-disable-stacked-tor/127.0.0.1_9050.sock:9050 "
-file_port_tuples+=" file#/run/anon-ws-disable-stacked-tor/127.0.0.1_9150.sock:9150 "
-file_port_tuples+=" file#/run/anon-ws-disable-stacked-tor/127.0.0.1_9051.sock:9051 "
-file_port_tuples+=" file#/run/anon-ws-disable-stacked-tor/127.0.0.1_9151.sock:9051 "
+   ## Create a unix domain socket files such as
+   ## /run/anon-ws-disable-stacked-tor/127.0.0.1_9050.sock and forward those
+   ## to $GATEWAY_IP:9150 etc. See also:
+   ## https://forums.whonix.org/t/tbbs-use-of-sockssocket-will-break-whonixs-tor-browser-implementation/19207
+   file_port_tuples+=" file#/run/anon-ws-disable-stacked-tor/127.0.0.1_9050.sock:9050 "
+   file_port_tuples+=" file#/run/anon-ws-disable-stacked-tor/127.0.0.1_9150.sock:9150 "
+   file_port_tuples+=" file#/run/anon-ws-disable-stacked-tor/127.0.0.1_9051.sock:9051 "
+   file_port_tuples+=" file#/run/anon-ws-disable-stacked-tor/127.0.0.1_9151.sock:9051 "
 
-file_port_tuples+=" file6#/run/anon-ws-disable-stacked-tor/::1_9050.sock:9050 "
-file_port_tuples+=" file6#/run/anon-ws-disable-stacked-tor/::1_9150.sock:9150 "
-file_port_tuples+=" file6#/run/anon-ws-disable-stacked-tor/::1_9051.sock:9051 "
-file_port_tuples+=" file6#/run/anon-ws-disable-stacked-tor/::1_9151.sock:9051 "
+   file_port_tuples+=" file6#/run/anon-ws-disable-stacked-tor/::1_9050.sock:9050 "
+   file_port_tuples+=" file6#/run/anon-ws-disable-stacked-tor/::1_9150.sock:9150 "
+   file_port_tuples+=" file6#/run/anon-ws-disable-stacked-tor/::1_9051.sock:9051 "
+   file_port_tuples+=" file6#/run/anon-ws-disable-stacked-tor/::1_9151.sock:9051 "
 
-## TODO: IPv6 - How to make IPv6 equivalents of these?
-##       Do we even need IPv6 equivalents?
-##       If we do, do we need to keep IPv4 variants around?
-##         Probably, yes, as long as there is no argument to use IPv6 by default.
-##         Keeping IPv4 the default might be more stable code paths.
-##
-## system Tor default SocksSocket is /run/tor/socks
-## redirect Whonix-Workstation unix domain socket file /run/tor/socks to Whonix-Gateway port 9050
-file_port_tuples+=" file#/run/tor/socks:9050 "
+   ## TODO: IPv6 - How to make IPv6 equivalents of these?
+   ##       Do we even need IPv6 equivalents?
+   ##       If we do, do we need to keep IPv4 variants around?
+   ##         Probably, yes, as long as there is no argument to use IPv6 by default.
+   ##         Keeping IPv4 the default might be more stable code paths.
+   ##
+   ## system Tor default SocksSocket is /run/tor/socks
+   ## redirect Whonix-Workstation unix domain socket file /run/tor/socks to Whonix-Gateway port 9050
+   file_port_tuples+=" file#/run/tor/socks:9050 "
 
-## Debian /usr/share/tor/tor-service-defaults-torrc uses '/run/tor/control' Tor ControlSocket
-## Redirect Whonix-Workstation unix domain socket file /run/tor/control to Whonix-Gateway port 9051
-file_port_tuples+=" file#/run/tor/control:9051 "
+   ## Debian /usr/share/tor/tor-service-defaults-torrc uses '/run/tor/control' Tor ControlSocket
+   ## Redirect Whonix-Workstation unix domain socket file /run/tor/control to Whonix-Gateway port 9051
+   file_port_tuples+=" file#/run/tor/control:9051 "
+}
 
 ########################
 # parse config folders #
 ########################
 
 ## Process configuration folders. Allows overwriting GATEWAY_IP and GATEWAY_IP6.
-
-shopt -s nullglob
-for i in etc/anon-ws-disable-stacked-tor.d/*.conf rw/anon-ws-disable-stacked-tor.d/*.conf /usr/local/etc/anon-ws-disable-stacked-tor.d/*.conf; do
-   bash_n_exit_code="0"
-   bash_n_output="$(bash -n "${i}" 2>&1)" || { bash_n_exit_code="$?" ; true; };
-   if [ ! "${bash_n_exit_code}" = "0" ]; then
-      printf '%s\n' "Invalid config file: ${i}
+## Folders searched are overridable via ${anon_ws_config_dirs[@]} so a test can
+## point this at a fixture.
+anon_ws_source_config_folders() {
+   local dir i bash_n_exit_code bash_n_output
+   shopt -s nullglob
+   for dir in "${anon_ws_config_dirs[@]}"; do
+      for i in "${dir}"/*.conf; do
+         bash_n_exit_code="0"
+         bash_n_output="$(bash -n "${i}" 2>&1)" || { bash_n_exit_code="$?" ; true; };
+         if [ ! "${bash_n_exit_code}" = "0" ]; then
+            printf '%s\n' "Invalid config file: ${i}
 bash_n_exit_code: ${bash_n_exit_code}
 bash_n_output:
 ${bash_n_output}" >&2
-      exit 1
-   fi
-   # shellcheck disable=SC1090
-   source "${i}"
-done
+            exit 1
+         fi
+         # shellcheck disable=SC1090
+         source "${i}"
+      done
+   done
+}
 
 #############
 # variables #
 #############
 
-default_if_empty GATEWAY_IP ""
-default_if_empty GATEWAY_IP6 ""
+## Resolve GATEWAY_IP / GATEWAY_IP6, honoring a drop-in override.
+## run_mode "system" at system runtime, "build" at package build time.
+anon_ws_resolve_gateway_ips() {
+   local run_mode="$1"
 
-if [ "${BASH_SOURCE[0]}" = "/usr/libexec/anon-ws-disable-stacked-tor/systemd-unit-files-generator" ]; then
-   default_if_empty system_run "true"
-   default_if_empty generated_comment "This file was auto generated by ${BASH_SOURCE[0]} at system runtime."
+   default_if_empty GATEWAY_IP ""
+   default_if_empty GATEWAY_IP6 ""
 
-   if [ "${GATEWAY_IP}" = "" ] || [ "${GATEWAY_IP6}" = "" ]; then
-      ## Provides variable $GATEWAY_IP and $GATEWAY_IP6 so it can be used by `source`d config snippets.
-      eval "$(/usr/libexec/helper-scripts/settings_echo)"
+   ## settings_echo runs in a child process, so it only sees a drop-in override
+   ## of GATEWAY_IP / GATEWAY_IP6 if it is exported. Without this, a drop-in that
+   ## sets only one of the two (the common case) triggers the recompute below for
+   ## the empty one, and the child silently clobbers the set one back to its
+   ## default.
+   export GATEWAY_IP GATEWAY_IP6
+
+   if [ "${run_mode}" = "system" ]; then
+      if [ "${GATEWAY_IP}" = "" ] || [ "${GATEWAY_IP6}" = "" ]; then
+         ## Provides variable $GATEWAY_IP and $GATEWAY_IP6. settings_echo honors
+         ## an already-set (exported) value and only fills an empty one.
+         eval "$("${HELPER_SCRIPTS_PATH:-}"/usr/libexec/helper-scripts/settings_echo)"
+      fi
+   else
+      if [ "${GATEWAY_IP}" = "" ]; then
+         ## IP HARDCODED. Set GATEWAY_IP through a drop-in configuration snippet in /etc/anon-ws-disable-stacked-tor.d configuration folder instead.
+         GATEWAY_IP="10.152.152.10"
+      fi
+      if [ "${GATEWAY_IP6}" = "" ]; then
+         ## IP HARDCODED. Set GATEWAY_IP6 through a drop-in configuration snippet in /etc/anon-ws-disable-stacked-tor.d configuration folder instead.
+         GATEWAY_IP6="fd19:c33d:88bc::10"
+      fi
    fi
-else
-   default_if_empty system_run "false"
-   script_name_without_leading_dot="$(printf '%s\n' "${BASH_SOURCE[0]}" | str_replace "./" "/")"
-   default_if_empty generated_comment "This file was auto generated by ${script_name_without_leading_dot} at package build time."
-   if [ "${GATEWAY_IP}" = "" ]; then
-      ## IP HARDCODED. Set GATEWAY_IP through a drop-in configuration snippet in /etc/anon-ws-disable-stacked-tor.d configuration folder instead.
-      GATEWAY_IP="10.152.152.10"
-   fi
-   if [ "${GATEWAY_IP6}" = "" ]; then
-      ## IP HARDCODED. Set GATEWAY_IP6 through a drop-in configuration snippet in /etc/anon-ws-disable-stacked-tor.d configuration folder instead.
-      GATEWAY_IP6="fd19:c33d:88bc::10"
-   fi
-fi
+}
 
 #############
 # generator #
 #############
 
-## Delete previously automatically generated systemd unit files by this script.
-safe-rm -f -- usr/lib/systemd/system/anon-ws-disable-stacked-tor_autogen_*
+anon_ws_generate_units() {
+   local item type_item port_tuples source_port destination_port
+   local add_ipv6_condition ipv6_condition_maybe listen_where destination_where file_name
 
-for item in ${file_port_tuples} ; do
-   type_item="${item%#*}"
-   port_tuples="${item##*#}"
+   ## Delete previously automatically generated systemd unit files by this script.
+   safe-rm -f -- usr/lib/systemd/system/anon-ws-disable-stacked-tor_autogen_*
 
-   source_port="${port_tuples%:*}"
-   destination_port="${port_tuples##*:}"
+   for item in ${file_port_tuples} ; do
+      type_item="${item%#*}"
+      port_tuples="${item##*#}"
 
-   add_ipv6_condition='false'
-   ipv6_condition_maybe=''
+      source_port="${port_tuples%:*}"
+      destination_port="${port_tuples##*:}"
 
-   if [ "${type_item}" = "port" ]; then
-      listen_where="127.0.0.1:${source_port}"
-      destination_where="${GATEWAY_IP}:${destination_port}"
-      file_name="port_${source_port}"
+      add_ipv6_condition='false'
+      ipv6_condition_maybe=''
 
-   elif [ "${type_item}" = "port6" ]; then
-      listen_where="[::1]:${source_port}"
-      destination_where="${GATEWAY_IP6}:${destination_port}"
-      file_name="port6_${source_port}"
-      add_ipv6_condition='true'
+      if [ "${type_item}" = "port" ]; then
+         listen_where="127.0.0.1:${source_port}"
+         destination_where="${GATEWAY_IP}:${destination_port}"
+         file_name="port_${source_port}"
 
-   elif [ "${type_item}" = "file" ]; then
-      listen_where="${source_port}"
-      destination_where="${GATEWAY_IP}:${destination_port}"
-      file_name=${source_port//\//\_}
+      elif [ "${type_item}" = "port6" ]; then
+         listen_where="[::1]:${source_port}"
+         destination_where="${GATEWAY_IP6}:${destination_port}"
+         file_name="port6_${source_port}"
+         add_ipv6_condition='true'
 
-   elif [ "${type_item}" = "file6" ]; then
-      listen_where="${source_port}"
-      destination_where="${GATEWAY_IP6}:${destination_port}"
-      file_name=${source_port//\//\_}
-      add_ipv6_condition='true'
+      elif [ "${type_item}" = "file" ]; then
+         listen_where="${source_port}"
+         destination_where="${GATEWAY_IP}:${destination_port}"
+         file_name=${source_port//\//\_}
 
-   else
-      printf '%s\n' "ERROR: Unrecognized type '${type_item}'!"
-      continue
-   fi
+      elif [ "${type_item}" = "file6" ]; then
+         listen_where="${source_port}"
+         destination_where="${GATEWAY_IP6}:${destination_port}"
+         file_name=${source_port//\//\_}
+         add_ipv6_condition='true'
 
-   if [ "${add_ipv6_condition}" = 'true' ]; then
-     ipv6_condition_maybe='ConditionPathExists=/run/helper-scripts/ipv6-is-enabled'
-   fi
+      else
+         printf '%s\n' "ERROR: Unrecognized type '${type_item}'!"
+         continue
+      fi
 
-   printf '%s\n' "\
+      if [ "${add_ipv6_condition}" = 'true' ]; then
+        ipv6_condition_maybe='ConditionPathExists=/run/helper-scripts/ipv6-is-enabled'
+      fi
+
+      printf '%s\n' "\
 ## Copyright (C) 2018 - 2025 ENCRYPTED SUPPORT LLC <adrelanos@whonix.org>
 ## See the file COPYING for copying conditions.
 
@@ -221,7 +230,7 @@ DirectoryMode=2755
 [Install]
 WantedBy=sockets.target" > "./usr/lib/systemd/system/anon-ws-disable-stacked-tor_autogen_${file_name}.socket"
 
-   printf '%s\n' "\
+      printf '%s\n' "\
 ## Copyright (C) 2018 - 2025 ENCRYPTED SUPPORT LLC <adrelanos@whonix.org>
 ## See the file COPYING for copying conditions.
 
@@ -257,15 +266,64 @@ SystemCallFilter=~memfd_create
 NoExecPaths=/run /tmp /var/tmp /dev/shm /dev
 NoNewPrivileges=yes" > "./usr/lib/systemd/system/anon-ws-disable-stacked-tor_autogen_${file_name}.service"
 
-   if [ "${system_run}" = "true" ]; then
-      systemctl --system daemon-reload
-      systemctl enable "anon-ws-disable-stacked-tor_autogen_${file_name}.socket"
+      if [ "${system_run}" = "true" ]; then
+         systemctl --system daemon-reload
+         systemctl enable "anon-ws-disable-stacked-tor_autogen_${file_name}.socket"
 
-      ## 'restart' rather than 'start' required to support running this script
-      ## during runtime due to the following.
-      ##
-      ## Jun 06 05:38:49 host systemd[1]: anon-ws-disable-stacked-tor_autogen__var_run_tor_socks.socket: Socket unit configuration has changed while unit has been running, no open socket file descriptor left. The socket unit is not functional until restarted.
-      systemctl restart "anon-ws-disable-stacked-tor_autogen_${file_name}.socket"
+         ## 'restart' rather than 'start' required to support running this script
+         ## during runtime due to the following.
+         ##
+         ## Jun 06 05:38:49 host systemd[1]: anon-ws-disable-stacked-tor_autogen__var_run_tor_socks.socket: Socket unit configuration has changed while unit has been running, no open socket file descriptor left. The socket unit is not functional until restarted.
+         systemctl restart "anon-ws-disable-stacked-tor_autogen_${file_name}.socket"
+      fi
+
+   done
+}
+
+main() {
+   set -o errexit
+   set -o nounset
+   set -o pipefail
+   set -o errtrace
+   shopt -s inherit_errexit
+   shopt -s shift_verbose
+   export LC_ALL=C
+
+   MYDIR="$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" && pwd )"
+
+   ## Change to either system or package source code root folder.
+   cd -- "${MYDIR}"
+   cd -- ..
+   cd -- ..
+   cd -- ..
+
+   ## Relative paths resolve against the root folder cd'd into above (system '/'
+   ## at runtime, the package source root at build time).
+   anon_ws_config_dirs=(
+      etc/anon-ws-disable-stacked-tor.d
+      rw/anon-ws-disable-stacked-tor.d
+      /usr/local/etc/anon-ws-disable-stacked-tor.d
+   )
+
+   anon_ws_set_default_file_port_tuples
+   anon_ws_source_config_folders
+
+   if [ "${BASH_SOURCE[0]}" = "/usr/libexec/anon-ws-disable-stacked-tor/systemd-unit-files-generator" ]; then
+      run_mode="system"
+      default_if_empty system_run "true"
+      default_if_empty generated_comment "This file was auto generated by ${BASH_SOURCE[0]} at system runtime."
+   else
+      run_mode="build"
+      default_if_empty system_run "false"
+      script_name_without_leading_dot="$(printf '%s\n' "${BASH_SOURCE[0]}" | str_replace "./" "/")"
+      default_if_empty generated_comment "This file was auto generated by ${script_name_without_leading_dot} at package build time."
    fi
 
-done
+   anon_ws_resolve_gateway_ips "${run_mode}"
+   anon_ws_generate_units
+}
+
+## Only auto-run when executed, not when sourced (unit tests source it).
+if was_executed "${BASH_SOURCE[0]}"; then
+   main "$@"
+fi
